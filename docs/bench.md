@@ -79,3 +79,56 @@ Launch → window mapped, polled via `hyprctl clients -j`.
 OmaView meets the ≤ 200 ms Phase 1 budget but is roughly 1.7× slower to cold
 start than qView. Closing that is the entire point of the Phase 5 daemon, not
 something to optimise here.
+
+
+---
+
+# Navigation benchmark — Phase 2
+
+Measures whether the preloader keeps up with a held arrow key.
+
+```bash
+./build/omaview-navbench ~/Pictures --mode extended --steps 200 --rate 30
+```
+
+It drives the real `DirectoryModel`, `Preloader` and `DecodeCache` at a fixed
+step cadence and reports the latency of getting each image on screen: a cache
+hit is ~0, a miss pays a full decode on the foreground path, which is what the
+user would feel. The corpus is walked recursively, because revisiting a short
+list caches everything after one pass and inflates the hit rate — the tool warns
+when there are fewer images than steps.
+
+## Prefetching on and off
+
+200 steps at 30 Hz over 325 images.
+
+| mode | hit rate | p50 | p95 | steps within 33 ms | peak RSS |
+|---|---|---|---|---|---|
+| off | 0% | 18.9 ms | 331 ms | 71.0% | 407 MB |
+| adjacent (±1) | 72% | 0.05 ms | 355 ms | 73.5% | 901 MB |
+| extended (±4) | 91.5% | 0.05 ms | 375 ms | 91.5% | 1760 MB |
+
+## By navigation rate, extended
+
+| rate | hit rate | p95 | steps within budget | peak RSS |
+|---|---|---|---|---|
+| 30 Hz — held arrow | 91.5% | 374.6 ms | 91.5% | 1760 MB |
+| 10 Hz — fast browsing | 97.5% | 0.10 ms | 98.0% | 1694 MB |
+| 5 Hz — normal browsing | 99.5% | 0.07 ms | 100% | 1598 MB |
+
+30 Hz is a stress test: a continuously held arrow key through 200 images. The
+residual ~8% of misses there are a heavy tail of very large images — a 62 MP PNG
+takes 700–1000 ms to decode against 266 ms of lead time — and no amount of
+parallelism closes that gap. See [ADR-009](adr/009-preload-memory-model.md).
+
+## Memory
+
+```
+peak RSS  ~=  cache budget  +  concurrent decode cap  +  ~770 MB overhead
+```
+
+Bounded, not merely large: 200 steps gives 1866 MB and 500 steps gives 1905 MB.
+Both terms are tunable and were measured to be levers, not guesses —
+`OMAVIEW_DECODE_CAP_MB` and `OMAVIEW_PRELOAD_THREADS`. The full derivation, the
+thread-count sweep, and why the spec's "RSS under budget +10%" criterion was
+amended are in [ADR-009](adr/009-preload-memory-model.md).

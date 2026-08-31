@@ -206,6 +206,22 @@ DecodeResult Decoder::decode(const QString& path, const QSize& target) {
     if (!result.sourceSize.isValid())
         result.sourceSize = result.image.size();
 
+    // Formats with no scaled-decode path (PNG, WebP -- ADR-001) come back at
+    // full resolution however small the target is. A 62 MP PNG is 248 MB as
+    // ARGB32: one image would eat an eighth of the extended preload budget, and
+    // the cache would hold three pictures instead of nine.
+    //
+    // Resampling here costs what setScaledSize() would have cost anyway -- that
+    // path decodes whole and resamples internally, which is exactly why
+    // ADR-001 measured it at 0.96-0.98x rather than as a win -- and cuts the
+    // resident cost by an order of magnitude. It also stops the scene graph
+    // uploading a texture larger than the viewport.
+    if (target.isValid() && !target.isEmpty() && result.image.width() > target.width() &&
+        result.image.height() > target.height()) {
+        result.image = result.image.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        result.downscaled = true;
+    }
+
     // The scene graph uploads premultiplied ARGB; converting here keeps the
     // conversion off the render thread. omaview-spec.md section 3.4.
     if (result.image.format() != QImage::Format_ARGB32_Premultiplied)

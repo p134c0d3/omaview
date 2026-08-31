@@ -3,9 +3,9 @@
 A fast, Omarchy-themed image viewer: QML on Quickshell for the window and input,
 a C++ QML module for every pixel.
 
-**Status: Phase 1.** It opens images and navigates directories. Preloading,
-theming, the toolbar and the daemon are Phases 2–5 of
-[`docs/omaview-spec.md`](docs/omaview-spec.md).
+**Status: Phase 2.** It opens images, navigates directories, and prefetches
+around the cursor so navigation is instant. Theming, the toolbar and the daemon
+are Phases 3–5 of [`docs/omaview-spec.md`](docs/omaview-spec.md).
 
 ## Build
 
@@ -32,6 +32,7 @@ find . -name '*.jpg' | ./scripts/omaview -
 | `Home` `End` | first / last |
 | `F` `W` `1` | fit window / fit width / actual size |
 | `Ctrl`+wheel | zoom |
+| `P` | cycle prefetch: off / adjacent / extended |
 | `F11` | fullscreen |
 | `Q` `Esc` | quit |
 
@@ -46,6 +47,10 @@ Three things a conventional viewer structurally cannot do here:
    qView's 70–77 ms.
 3. **Measured decode.** The scaling policy is derived from 322 real images, not
    from folklore — see [ADR-001](docs/adr/001-scaled-decode-policy.md).
+
+Prefetching moves a held arrow key from a 0% cache hit rate to 91.5% at 30 steps
+per second, and 99.5% at a normal browsing pace — p95 latency 331 ms to 0.07 ms.
+Method and numbers in [`docs/bench.md`](docs/bench.md).
 
 ## Development
 

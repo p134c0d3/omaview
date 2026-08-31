@@ -1,8 +1,11 @@
 #pragma once
 
 #include "directorymodel.h"
+#include "preloader.h"
 
 #include <QtCore/QObject>
+#include <QtCore/QScopedPointer>
+#include <QtCore/QVariantMap>
 #include <QtCore/QSize>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
@@ -31,9 +34,24 @@ class OmaView : public QObject {
     Q_PROPERTY(QString imageSource READ imageSource NOTIFY currentChanged)
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY wrapChanged)
     Q_PROPERTY(QStringList supportedExtensions READ supportedExtensions CONSTANT)
+    Q_PROPERTY(
+        PreloadMode preloadMode READ preloadMode WRITE setPreloadMode NOTIFY preloadModeChanged)
+    Q_PROPERTY(
+        QSize decodeTarget READ decodeTarget WRITE setDecodeTarget NOTIFY decodeTargetChanged)
+    Q_PROPERTY(QVariantMap cacheStats READ cacheStats NOTIFY cacheStatsChanged)
 
 public:
+    /// Mirrors Preloader::Mode so QML can say `OmaView.Extended` without the
+    /// C++ layer having to expose a second QObject to the engine.
+    enum PreloadMode {
+        Off = Preloader::Off,
+        Adjacent = Preloader::Adjacent,
+        Extended = Preloader::Extended,
+    };
+    Q_ENUM(PreloadMode)
+
     explicit OmaView(QObject* parent = nullptr);
+    ~OmaView() override;
 
     /// Open a file or a directory. Populates the sibling list either way.
     Q_INVOKABLE bool open(const QString& path);
@@ -65,16 +83,38 @@ public:
     void setWrap(bool wrap);
     QStringList supportedExtensions() const;
 
+    PreloadMode preloadMode() const;
+    void setPreloadMode(PreloadMode mode);
+
+    /// The size the viewport wants, pushed down from QML. The preloader must
+    /// use the same value the image provider will be asked for, or every
+    /// prefetched entry lands under a key nobody looks up. See ADR-008.
+    QSize decodeTarget() const;
+    void setDecodeTarget(const QSize& target);
+
+    /// hits, misses, hitRate, residentBytes, budgetBytes, entries, evictions.
+    QVariantMap cacheStats() const;
+    Q_INVOKABLE void resetCacheStats();
+
 signals:
     void currentChanged();
     void wrapChanged();
+    void preloadModeChanged();
+    void decodeTargetChanged();
+    void cacheStatsChanged();
 
 private:
     /// Re-probe dimensions and decodability for the cursor position. Header-only
     /// read, no pixel decode.
     void refreshCurrent();
 
+    /// Warm the cache around wherever the cursor now is.
+    void schedulePreload();
+
     DirectoryModel m_model;
+    QScopedPointer<Preloader> m_preloader;
+    QSize m_decodeTarget;
+    int m_direction = 0; ///< +1 travelling forward, -1 backward, 0 unknown
     QSize m_sourceSize;
     QString m_errorString;
     bool m_wrap = true;

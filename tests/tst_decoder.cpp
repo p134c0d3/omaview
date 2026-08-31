@@ -293,17 +293,32 @@ void TestDecoder::decode_producesPremultipliedArgb() {
 }
 
 void TestDecoder::decode_downscaleHonoursAspectRatio() {
-    // PNG is on the never-scale list, so a PNG must come back at full size
-    // however small the request is. This is the regression guard for the rule
-    // that scaling a PNG measured 0.79-0.98x -- always a loss.
+    // Two separate behaviours, easy to conflate:
+    //   scaled     -- setScaledSize() was used. Never true for PNG (ADR-001).
+    //   downscaled -- resampled AFTER a full decode, to bound the cached bytes.
+    // A PNG asked for a small target must show the first false and the second
+    // true, and must come back fitted with its aspect ratio intact.
     const QString path = m_dir.filePath(QStringLiteral("wide.png"));
     QVERIFY(makeAsymmetricImage(800, 400).save(path, "png"));
 
-    const DecodeResult result = Decoder::decode(path, QSize(200, 200));
-    QVERIFY(result.ok());
-    QCOMPARE(result.sourceSize, QSize(800, 400));
-    QVERIFY(!result.scaled);
-    QCOMPARE(result.image.size(), QSize(800, 400));
+    const DecodeResult fitted = Decoder::decode(path, QSize(200, 200));
+    QVERIFY(fitted.ok());
+    QCOMPARE(fitted.sourceSize, QSize(800, 400));
+    QVERIFY2(!fitted.scaled, "PNG must never take the setScaledSize path");
+    QVERIFY2(fitted.downscaled, "an oversized PNG must be resampled before caching");
+    QCOMPARE(fitted.image.size(), QSize(200, 100));
+
+    // No target means no resampling: full resolution, as the zoom path needs.
+    const DecodeResult full = Decoder::decode(path);
+    QVERIFY(full.ok());
+    QVERIFY(!full.downscaled);
+    QCOMPARE(full.image.size(), QSize(800, 400));
+
+    // A target larger than the source must not upscale.
+    const DecodeResult big = Decoder::decode(path, QSize(4000, 4000));
+    QVERIFY(big.ok());
+    QVERIFY(!big.downscaled);
+    QCOMPARE(big.image.size(), QSize(800, 400));
 }
 
 void TestDecoder::directoryModel_sortsNaturally_data() {

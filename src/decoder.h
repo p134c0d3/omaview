@@ -23,7 +23,8 @@ struct DecodeResult {
     DecodeError error = DecodeError::None;
     QString errorString;
     qint64 elapsedMs = 0;
-    bool scaled = false; ///< setScaledSize() was used
+    bool scaled = false;     ///< setScaledSize() was used
+    bool downscaled = false; ///< resampled after decoding, to fit the target
 
     bool ok() const { return error == DecodeError::None && !image.isNull(); }
 };

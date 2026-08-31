@@ -84,9 +84,17 @@ ShellRoot {
                 elide: Text.ElideMiddle
                 color: Theme.muted
                 font.pixelSize: 12
-                text: OmaView.count > 0
-                    ? `${OmaView.currentIndex + 1}/${OmaView.count}   ${OmaView.currentName}   ${OmaView.sourceSize.width}×${OmaView.sourceSize.height}`
-                    : "no images"
+                text: {
+                    if (OmaView.count <= 0)
+                        return "no images";
+                    const s = OmaView.cacheStats;
+                    const modes = ["off", "adjacent", "extended"];
+                    return `${OmaView.currentIndex + 1}/${OmaView.count}   ${OmaView.currentName}   `
+                         + `${OmaView.sourceSize.width}×${OmaView.sourceSize.height}   `
+                         + `cache ${(s.hitRate * 100).toFixed(0)}% `
+                         + `${(s.residentBytes / 1048576).toFixed(0)}MB/${s.entries}   `
+                         + `preload ${modes[OmaView.preloadMode]}`;
+                }
             }
         }
 
@@ -120,6 +128,12 @@ ShellRoot {
                     break;
                 case Qt.Key_1:
                     viewer.fitMode = Viewer.FitMode.Actual;
+                    break;
+                case Qt.Key_P:
+                    // Cycle the prefetch policy: off -> adjacent -> extended.
+                    OmaView.preloadMode = OmaView.preloadMode === OmaView.Extended
+                        ? OmaView.Off
+                        : OmaView.preloadMode + 1;
                     break;
                 case Qt.Key_F11:
                     window.fullscreen = !window.fullscreen;

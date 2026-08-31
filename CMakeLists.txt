@@ -24,7 +24,9 @@ qt_add_qml_module(omaview
   NO_GENERATE_PLUGIN_SOURCE
   OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/OmaView
   SOURCES
+    src/decodecache.h src/decodecache.cpp
     src/decoder.h src/decoder.cpp
+    src/preloader.h src/preloader.cpp
     src/imageprovider.h src/imageprovider.cpp
     src/directorymodel.h src/directorymodel.cpp
     src/omaview.h src/omaview.cpp

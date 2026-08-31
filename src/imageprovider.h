@@ -28,6 +28,11 @@ public:
     void cancel() override;
     void run() override;
 
+    /// Serve an image already in the cache without ever touching a thread pool.
+    /// finished() is queued so it lands after the engine has taken ownership of
+    /// this object, which it has not yet done when requestImageResponse returns.
+    void finishWithCachedImage(const QImage& image);
+
 private:
     QString m_path;
     QSize m_requestedSize;
@@ -39,8 +44,8 @@ private:
 /// Serves "image://omaview/<absolute path>".
 ///
 /// Asynchronous rather than the simpler QQuickImageProvider because only
-/// QQuickImageResponse offers cancel(), which the Phase 2 preloader needs to
-/// drop decodes that fall out of the prefetch window. See ADR-004.
+/// QQuickImageResponse offers cancel(), which the preloader needs to drop
+/// decodes that fall out of the prefetch window. See ADR-004.
 class ImageProvider : public QQuickAsyncImageProvider {
 public:
     ImageProvider();
@@ -49,6 +54,8 @@ public:
                                               const QSize& requestedSize) override;
 
 private:
+    /// Small on purpose: this pool only ever serves the image on screen. Bulk
+    /// prefetching has its own pool so it can never delay a visible decode.
     QThreadPool m_pool;
 };
 

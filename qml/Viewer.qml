@@ -69,6 +69,11 @@ Item {
         onTriggered: root.settledTarget = root.decodeTarget
     }
 
+    // The preloader must warm the cache under the same key the provider will
+    // look up, so the target it uses comes from here rather than being guessed
+    // in C++. See ADR-008.
+    onSettledTargetChanged: OmaView.decodeTarget = settledTarget
+
     function resetView() {
         zoom = 1.0;
         content.contentX = 0;
