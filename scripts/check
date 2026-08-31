@@ -48,7 +48,8 @@ step "unit tests"
 # cannot fix, and this check silently swallowed its own diagnosis once already.
 test_out="$(QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure 2>&1)"
 if [[ $? -eq 0 ]]; then
-  ok "$(grep -oP 'Totals: \K.*' <<<"$test_out" | head -1)"
+  # ctest hides per-test output on success, so report ctest's own summary.
+  ok "$(grep -oP '\d+% tests passed.*' <<<"$test_out" | head -1)"
 else
   printf '%s\n' "$test_out" | tail -30
   bad "ctest --test-dir build --output-on-failure"

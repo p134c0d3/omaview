@@ -89,7 +89,9 @@ private slots:
     void decode_producesPremultipliedArgb();
     void decode_downscaleHonoursAspectRatio();
 
+    void directoryModel_sortsNaturally_data();
     void directoryModel_sortsNaturally();
+    void directoryModel_compareIsATotalOrder();
     void directoryModel_navigatesAndWraps();
     void directoryModel_keepsExplicitlyOpenedFile();
 
@@ -304,12 +306,63 @@ void TestDecoder::decode_downscaleHonoursAspectRatio() {
     QCOMPARE(result.image.size(), QSize(800, 400));
 }
 
+void TestDecoder::directoryModel_sortsNaturally_data() {
+    QTest::addColumn<QStringList>("input");
+    QTest::addColumn<QStringList>("expected");
+
+    QTest::newRow("numeric runs, not lexicographic")
+        << QStringList{"img10.jpg", "img2.jpg", "IMG1.jpg", "img20.jpg"}
+        << QStringList{"IMG1.jpg", "img2.jpg", "img10.jpg", "img20.jpg"};
+
+    QTest::newRow("leading zeros compare by value") << QStringList{"p10.png", "p007.png", "p9.png"}
+                                                    << QStringList{"p007.png", "p9.png", "p10.png"};
+
+    QTest::newRow("multiple numeric groups") << QStringList{"s2e10.jpg", "s10e2.jpg", "s2e2.jpg"}
+                                             << QStringList{"s2e2.jpg", "s2e10.jpg", "s10e2.jpg"};
+
+    QTest::newRow("prefix sorts before longer name")
+        << QStringList{"photo.jpg", "photo copy.jpg"} << QStringList{"photo copy.jpg", "photo.jpg"};
+
+    QTest::newRow("very long numbers do not overflow")
+        << QStringList{"a99999999999999999999.jpg", "a100000000000000000000.jpg"}
+        << QStringList{"a99999999999999999999.jpg", "a100000000000000000000.jpg"};
+
+    QTest::newRow("case-insensitive but deterministic")
+        << QStringList{"b.jpg", "A.jpg", "a.jpg", "B.jpg"}
+        << QStringList{"A.jpg", "a.jpg", "B.jpg", "b.jpg"};
+}
+
 void TestDecoder::directoryModel_sortsNaturally() {
-    QStringList names{QStringLiteral("img10.jpg"), QStringLiteral("img2.jpg"),
-                      QStringLiteral("IMG1.jpg"), QStringLiteral("img20.jpg")};
+    QFETCH(QStringList, input);
+    QFETCH(QStringList, expected);
+
+    QStringList names = input;
     DirectoryModel::naturalSort(names);
-    QCOMPARE(names, (QStringList{QStringLiteral("IMG1.jpg"), QStringLiteral("img2.jpg"),
-                                 QStringLiteral("img10.jpg"), QStringLiteral("img20.jpg")}));
+    QCOMPARE(names, expected);
+
+    // Sorting must not depend on the order it started in.
+    QStringList reversed = input;
+    std::reverse(reversed.begin(), reversed.end());
+    DirectoryModel::naturalSort(reversed);
+    QCOMPARE(reversed, expected);
+}
+
+void TestDecoder::directoryModel_compareIsATotalOrder() {
+    // A comparator that is not a strict weak ordering makes std::sort undefined
+    // behaviour, so assert antisymmetry and identity directly.
+    const QStringList samples{"a.jpg", "A.jpg", "a1.jpg", "a01.jpg", "a2.jpg", "a10.jpg", "b.jpg",
+                              "",      "10",    "9",      "a b.jpg", "ab.jpg", "0",       "00"};
+
+    for (const QString& x : samples) {
+        QCOMPARE(DirectoryModel::naturalCompare(x, x), 0);
+        for (const QString& y : samples) {
+            const int forward = DirectoryModel::naturalCompare(x, y);
+            const int backward = DirectoryModel::naturalCompare(y, x);
+            QVERIFY2((forward < 0 && backward > 0) || (forward > 0 && backward < 0) ||
+                         (forward == 0 && backward == 0),
+                     qPrintable(QStringLiteral("asymmetry between '%1' and '%2'").arg(x, y)));
+        }
+    }
 }
 
 void TestDecoder::directoryModel_navigatesAndWraps() {

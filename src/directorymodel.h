@@ -43,7 +43,17 @@ public:
     bool setIndex(int index);
 
     /// Case-insensitive, numeric-aware ordering: img2.jpg before img10.jpg.
+    /// Locale-independent by construction -- see naturalCompare().
     static void naturalSort(QStringList& fileNames);
+
+    /// Three-way natural comparison. Returns <0, 0 or >0.
+    ///
+    /// Hand-rolled rather than QCollator::setNumericMode(true), which depends on
+    /// ICU and the process locale and SILENTLY degrades to a plain byte
+    /// comparison when no locale is configured -- under LC_ALL=C, in a minimal
+    /// container, or from a systemd unit. Navigation order is user-visible and
+    /// must not depend on the environment. See ADR-007.
+    static int naturalCompare(const QString& a, const QString& b);
 
 private:
     QStringList m_entries; ///< absolute paths, natural-sorted

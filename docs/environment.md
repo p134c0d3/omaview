@@ -115,6 +115,17 @@ Quickshell's undocumented wire format.
 `clang-format`, `clang-tidy` and QtTest are present. `ccache` and `namcap` are
 not installed; both are optional (build speed, and PKGBUILD linting in Phase 6).
 
+## E12 — QCollator numeric mode needs a locale, and fails silently without one
+
+```bash
+LC_ALL=C ./build/tst_decoder directoryModel_sortsNaturally   # FAIL before ADR-007
+./build/tst_decoder directoryModel_sortsNaturally            # PASS
+```
+
+`QCollator::setNumericMode(true)` degrades to a byte comparison when no locale
+is configured, with no diagnostic. Anything user-visible that depends on
+collation must not use it. See [ADR-007](adr/007-locale-independent-natural-sort.md).
+
 ## E11 — Quickshell loads out-of-tree C++ QML modules
 
 The architectural claim, re-confirmed against the real module:
