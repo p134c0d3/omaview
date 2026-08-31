@@ -356,5 +356,9 @@ void TestDecoder::directoryModel_keepsExplicitlyOpenedFile() {
     QCOMPARE(model.count(), 2);
 }
 
-QTEST_MAIN(TestDecoder)
+// GUILESS: these tests decode images, they never open a window. QTEST_MAIN
+// would build a QGuiApplication and drag in a platform plugin, making the suite
+// depend on the display stack of whatever machine runs it. QImageReader and its
+// format plugins need only a QCoreApplication.
+QTEST_GUILESS_MAIN(TestDecoder)
 #include "tst_decoder.moc"

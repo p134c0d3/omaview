@@ -9,5 +9,6 @@ target_link_libraries(tst_decoder PRIVATE Qt6::Test Qt6::Gui)
 target_include_directories(tst_decoder PRIVATE ${CMAKE_SOURCE_DIR}/src)
 set_target_properties(tst_decoder PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
+# No ENVIRONMENT needed: the suite is QTEST_GUILESS_MAIN, so it never touches a
+# platform plugin.
 add_test(NAME decoder COMMAND tst_decoder)
-set_tests_properties(decoder PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
