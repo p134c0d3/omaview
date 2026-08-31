@@ -1,0 +1,4 @@
+module OmaViewUi
+singleton Theme 1.0 Theme.qml
+ErrorState 1.0 ErrorState.qml
+Viewer 1.0 Viewer.qml

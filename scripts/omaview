@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# OmaView launcher.
+#
+#   omaview <file>          open a file, siblings become the navigation list
+#   omaview <dir>           open the first image in a directory
+#   ... | omaview -         read a newline-separated file list from stdin
+#
+# Phase 5 replaces this with a real client that talks to a resident daemon;
+# until then every invocation is a cold start (~120 ms measured).
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+qml="$root/qml/omaview.qml"
+module="$root/build/qml"
+
+if [[ ! -d "$module/OmaView" ]]; then
+  echo "omaview: $module/OmaView not built; run: cmake --build $root/build" >&2
+  exit 1
+fi
+
+export QML_IMPORT_PATH="$module${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+
+cleanup() { [[ -n "${list_file:-}" ]] && rm -f "$list_file"; }
+trap cleanup EXIT
+
+if [[ "${1:-}" == "-" ]]; then
+  list_file="$(mktemp -t omaview-list.XXXXXX)"
+  cat > "$list_file"
+  export OMAVIEW_LIST_FILE="$list_file"
+elif [[ $# -ge 1 ]]; then
+  export OMAVIEW_PATH="$(realpath -- "$1")"
+else
+  echo "usage: omaview <file|dir>   |   ... | omaview -" >&2
+  exit 2
+fi
+
+exec quickshell -p "$qml"

@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Everything a machine can enforce.
+#
+#   scripts/check              full run (needs a Wayland session for the smoke test)
+#   scripts/check --portable   skip anything needing Quickshell or a compositor
+#
+# The portable subset is what CI runs; the smoke test that proves the C++ module
+# still loads into Quickshell needs a real compositor and runs here.
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+portable=0
+[[ "${1:-}" == "--portable" ]] && portable=1
+
+# Arch does not put Qt's host tools on PATH. docs/environment.md E8.
+qt_bin="/usr/lib/qt6/bin"
+[[ -d "$qt_bin" ]] || qt_bin="$(dirname "$(command -v qmake6 2>/dev/null || echo /usr/bin/false)")"
+
+failures=0
+step() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
+ok()   { printf '   \033[32mok\033[0m %s\n' "$1"; }
+bad()  { printf '   \033[31mFAIL\033[0m %s\n' "$1"; failures=$((failures + 1)); }
+
+step "clang-format"
+if command -v clang-format >/dev/null; then
+  mapfile -t sources < <(find src bench tests -name '*.cpp' -o -name '*.h' 2>/dev/null)
+  if clang-format --dry-run -Werror "${sources[@]}" 2>/dev/null; then
+    ok "${#sources[@]} files formatted"
+  else
+    bad "run: clang-format -i ${sources[*]}"
+  fi
+else
+  echo "   skipped (clang-format not installed)"
+fi
+
+step "build"
+if cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 \
+   && cmake --build build >/dev/null 2>&1; then
+  ok "libomaview.so"
+else
+  bad "cmake --build build"
+fi
+
+step "unit tests"
+if QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure >/dev/null 2>&1; then
+  ok "$(QT_QPA_PLATFORM=offscreen ./build/tst_decoder 2>&1 | grep -oP 'Totals: \K.*')"
+else
+  bad "ctest --test-dir build --output-on-failure"
+fi
+
+step "qmllint"
+if [[ -x "$qt_bin/qmllint" ]]; then
+  if "$qt_bin/qmllint" -I build/qml -I qml qml/*.qml 2>&1 | grep -qE '^(Warning|Error)'; then
+    "$qt_bin/qmllint" -I build/qml -I qml qml/*.qml 2>&1 | grep -E '^(Warning|Error)' | head -20
+    bad "qmllint reported problems"
+  else
+    ok "qml/*.qml"
+  fi
+else
+  echo "   skipped (qmllint not found in $qt_bin)"
+fi
+
+step "structure"
+# ADR-002: a QML_ELEMENT type defined only in a .cpp fails to register, with an
+# error that never mentions QML. Catch it here instead.
+if grep -l 'QML_ELEMENT\|QML_SINGLETON' src/*.cpp 2>/dev/null | grep -q .; then
+  bad "QML_ELEMENT found in a .cpp; it must live in a header (ADR-002)"
+else
+  ok "QML_ELEMENT types are all in headers"
+fi
+
+# The C++ layer must stay engine-agnostic so the fallback host in the spec's
+# risk table remains a new main.cpp and nothing else.
+if grep -rn 'Quickshell' src/ 2>/dev/null | grep -v '^\s*//' | grep -q 'include\|import'; then
+  bad "src/ references Quickshell; the C++ layer must stay portable"
+else
+  ok "no Quickshell dependency in src/"
+fi
+
+if (( portable )); then
+  step "smoke test"
+  echo "   skipped (--portable)"
+else
+  step "smoke test: module loads into Quickshell"
+  if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
+    echo "   skipped (no WAYLAND_DISPLAY)"
+  else
+    img="$(find "$HOME/Pictures" -iname '*.jpg' 2>/dev/null | head -1)"
+    if [[ -z "$img" ]]; then
+      echo "   skipped (no image to open)"
+    else
+      out="$(QML_IMPORT_PATH="$root/build/qml" OMAVIEW_PATH="$img" \
+             QT_LOGGING_RULES='omaview.debug=true' \
+             timeout 15 quickshell -p qml/omaview.qml 2>&1)"
+      if grep -q 'image provider registered' <<<"$out" && grep -q 'decode request' <<<"$out"; then
+        ok "provider registered and served a decode"
+      else
+        echo "$out" | tail -20
+        bad "module did not load or did not decode (ADR-003)"
+      fi
+    fi
+  fi
+fi
+
+printf '\n'
+if (( failures )); then
+  printf '\033[31m%d check(s) failed\033[0m\n' "$failures"
+  exit 1
+fi
+printf '\033[32mall checks passed\033[0m\n'

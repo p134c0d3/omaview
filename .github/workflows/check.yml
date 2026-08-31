@@ -1,0 +1,32 @@
+name: check
+
+# CI runs the portable subset. The smoke test that proves the C++ module still
+# loads into Quickshell needs a real Wayland compositor, so it runs locally via
+# `scripts/check` before a release is tagged. Everything else -- build, unit
+# tests, formatting, qmllint, the structural invariants from AGENTS.md -- works
+# in a container.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install toolchain
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git cmake ninja qt6-base qt6-declarative qt6-imageformats clang
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Full check, portable subset
+        run: ./scripts/check --portable
